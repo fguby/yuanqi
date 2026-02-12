@@ -1,0 +1,733 @@
+import SwiftUI
+
+struct MainTabView: View {
+    enum Tab: Int {
+        case home = 0
+        case discover = 1
+        case records = 2
+        case profile = 3
+    }
+
+    @EnvironmentObject private var appState: AppState
+    @State private var selectedTab: Tab = .home
+    @State private var showScan = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            AppPalette.pageGradient.ignoresSafeArea()
+
+            Group {
+                switch selectedTab {
+                case .home:
+                    HomeDashboardView()
+                case .discover:
+                    DiscoverView()
+                case .records:
+                    RecordsView()
+                case .profile:
+                    ProfileView()
+                }
+            }
+
+            BottomDockBar(selectedTab: $selectedTab) {
+                showScan = true
+            }
+        }
+        .fullScreenCover(isPresented: $showScan) {
+            CustomCameraCaptureView()
+                .environmentObject(appState)
+        }
+        .task {
+            if appState.session.isLoggedIn {
+                await appState.refreshUsage()
+                await appState.fetchDiscover(weekday: normalizedWeekday())
+            }
+            syncShakeStatus()
+        }
+        .onChange(of: appState.settings.shakeToScanEnabled) { _ in syncShakeStatus() }
+        .onChange(of: appState.settings.shakeSensitivity) { _ in syncShakeStatus() }
+        .onDisappear {
+            ShakeService.shared.stop()
+        }
+    }
+
+    private func normalizedWeekday() -> Int {
+        let weekday = Calendar.current.component(.weekday, from: Date())
+        return ((weekday + 5) % 7) + 1
+    }
+
+    private func syncShakeStatus() {
+        if appState.settings.shakeToScanEnabled {
+            ShakeService.shared.start(threshold: appState.settings.shakeSensitivity) {
+                Task { @MainActor in
+                    if !showScan { showScan = true }
+                }
+            }
+        } else {
+            ShakeService.shared.stop()
+        }
+    }
+}
+
+private struct BottomDockBar: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Binding var selectedTab: MainTabView.Tab
+    let onCenterTap: () -> Void
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 10) {
+                dockItem(icon: "house.fill", title: "首页", tab: .home)
+                dockItem(icon: "sparkles", title: "发现", tab: .discover)
+                Spacer(minLength: 78)
+                dockItem(icon: "list.bullet.rectangle.fill", title: "记录", tab: .records)
+                dockItem(icon: "person.fill", title: "账户", tab: .profile)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(
+                LinearGradient(
+                    colors: isDark
+                        ? [Color(hex: 0x14263A).opacity(0.97), Color(hex: 0x0F1F31).opacity(0.97)]
+                        : [Color.white.opacity(0.96), Color(hex: 0xEEF4FB).opacity(0.96)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .stroke(isDark ? Color.white.opacity(0.08) : Color(hex: 0xD8E4F2), lineWidth: 1)
+            )
+            .shadow(color: isDark ? Color.black.opacity(0.26) : Color(hex: 0x4C79A7).opacity(0.15), radius: 18, x: 0, y: 10)
+
+            Button(action: onCenterTap) {
+                Image(systemName: "camera.fill")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 62, height: 62)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(hex: 0x35B3FF), Color(hex: 0x1F7FEF)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: Circle()
+                    )
+                    .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 1.6))
+                    .shadow(color: Color(hex: 0x2A8FFF).opacity(0.35), radius: 12, x: 0, y: 7)
+            }
+            .offset(y: -9)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
+    private func dockItem(icon: String, title: String, tab: MainTabView.Tab) -> some View {
+        let active = selectedTab == tab
+        return Button {
+            selectedTab = tab
+        } label: {
+            VStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 10.5, weight: .semibold))
+            }
+            .foregroundStyle(active ? Color(hex: 0x37A9FF) : (isDark ? Color.white.opacity(0.82) : Color(hex: 0x4D6077)))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background(
+                Group {
+                    if active {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(isDark ? Color(hex: 0x1F3B59) : Color(hex: 0xE4F0FB))
+                    }
+                }
+            )
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+struct HomeDashboardView: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var showWeightSetup = false
+    @State private var showWaterCenter = false
+
+    private var isDark: Bool { colorScheme == .dark }
+    private var pageBg: Color { isDark ? Color(hex: 0x0F1722) : Color(hex: 0xF0ECEB) }
+    private var cardBg: Color { isDark ? Color(hex: 0x182231) : .white }
+    private var textPrimary: Color { isDark ? Color(hex: 0xE5EDF8) : Color(hex: 0x23252A) }
+    private var textSecondary: Color { isDark ? Color(hex: 0x9AA9BD) : Color.black.opacity(0.45) }
+    private var divider: Color { isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06) }
+
+    private var remainingCalories: Int {
+        max(0, appState.settings.calorieTarget - appState.totalTodayCalories)
+    }
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                pageBg.ignoresSafeArea()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 12) {
+                        calorieCard
+                        gridCards
+                        Color.clear.frame(height: 96)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topStickyBar
+            }
+            .navigationBarHidden(true)
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+        .fullScreenCover(isPresented: $showWeightSetup) {
+            WeightSetupView(initialWeightKg: Double(appState.settings.weight))
+                .environmentObject(appState)
+        }
+        .fullScreenCover(isPresented: $showWaterCenter) {
+            HydrationCenterView()
+                .environmentObject(appState)
+        }
+    }
+
+    private var topStickyBar: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("元气食光")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(isDark ? Color(hex: 0xD7E5FA) : Color(hex: 0x1E3047))
+                Text("今日概览")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isDark ? Color(hex: 0x8CA0B9) : Color(hex: 0x4F627A))
+            }
+            Spacer()
+            Text(dateLabel(Date()))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isDark ? Color(hex: 0xC9DBF3) : Color(hex: 0x2B3E57))
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .background(
+            ZStack(alignment: .bottom) {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Rectangle().fill(isDark ? Color(hex: 0x162131).opacity(0.92) : Color(hex: 0xF4F7FC).opacity(0.86)))
+                Rectangle()
+                    .fill(isDark ? Color.white.opacity(0.10) : Color(hex: 0xD5DEE9))
+                    .frame(height: 0.5)
+            }
+            .shadow(color: Color.black.opacity(isDark ? 0.20 : 0.05), radius: 6, x: 0, y: 3)
+        )
+    }
+
+    private var calorieCard: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Circle()
+                    .fill(Color(hex: 0xF4A72F))
+                    .frame(width: 48, height: 48)
+                    .overlay(Image(systemName: "flame.fill").foregroundStyle(.white).font(.system(size: 23)))
+                Spacer()
+                HStack(spacing: 6) {
+                    Text("热量").font(.system(size: 19, weight: .semibold))
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(textSecondary)
+                }
+            }
+
+            ZStack {
+                DashedArc()
+                    .stroke(style: StrokeStyle(lineWidth: 10, lineCap: .round, dash: [44, 20]))
+                    .foregroundStyle(Color.black.opacity(0.09))
+                    .frame(width: 206, height: 104)
+
+                VStack(spacing: 2) {
+                    Text("还可以吃")
+                        .font(.system(size: 19))
+                        .foregroundStyle(textSecondary)
+                    Text("\(remainingCalories)")
+                        .font(.system(size: 54, weight: .bold))
+                        .foregroundStyle(textPrimary)
+                    Text("推荐吃\(remainingCalories)千卡")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(textSecondary)
+                }
+            }
+            .padding(.top, -4)
+
+            HStack {
+                VStack(spacing: 6) {
+                    Text("\(appState.totalTodayCalories)").font(.system(size: 46, weight: .medium))
+                    Text("饮食摄入").font(.system(size: 18)).foregroundStyle(textSecondary)
+                }
+                Spacer()
+                VStack(spacing: 6) {
+                    Text("0").font(.system(size: 46, weight: .medium))
+                    Text("运动消耗").font(.system(size: 18)).foregroundStyle(textSecondary)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, -8)
+        }
+        .padding(16)
+        .background(cardBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.045), radius: 8, x: 0, y: 4)
+    }
+
+    private var gridCards: some View {
+        let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+        return LazyVGrid(columns: columns, spacing: 14) {
+            weightCard
+            trainingCard
+            waterCard
+            stepsCard
+            nutritionCard
+            goalCard
+        }
+    }
+
+    private var weightCard: some View {
+        Button {
+            showWeightSetup = true
+        } label: {
+            cardShell {
+                HStack {
+                    badge(color: Color(hex: 0xFF4A4A), icon: "scalemass.fill")
+                    Spacer()
+                    cardTitle("体重")
+                }
+                Text(String(format: "%.1f kg", Double(appState.settings.weight)))
+                    .font(.system(size: 22, weight: .bold))
+                    .padding(.top, 8)
+                VStack(spacing: 8) {
+                    Rectangle().fill(Color.black.opacity(0.09)).frame(height: 1)
+                    ZStack {
+                        ForEach(0..<4, id: \.self) { i in
+                            Rectangle().fill(Color.black.opacity(0.05)).frame(height: 1).offset(y: CGFloat(i * 12 - 18))
+                        }
+                        Path { p in
+                            p.move(to: CGPoint(x: 8, y: 28))
+                            p.addQuadCurve(to: CGPoint(x: 122, y: 14), control: CGPoint(x: 40, y: 8))
+                        }
+                        .stroke(Color(hex: 0xFF4D4F), style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [8, 8]))
+                    }
+                    .frame(height: 56)
+                    Text("点击设置体重")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.top, 8)
+            }
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+
+    private var trainingCard: some View {
+        cardShell {
+            HStack {
+                badge(color: Color(hex: 0xB9F84D), icon: "figure.highintensity.intervaltraining")
+                Spacer()
+                cardTitle("锻炼")
+            }
+            Text("0 kcal")
+                .font(.system(size: 22, weight: .bold))
+                .padding(.top, 8)
+            HStack(alignment: .bottom, spacing: 14) {
+                ForEach([16, 44, 12, 58, 42, 22, 50], id: \.self) { h in
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color(hex: 0xF5D28B))
+                        .frame(width: 12, height: CGFloat(h))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            Text("演示数据")
+                .font(.system(size: 16))
+                .foregroundStyle(textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var goalCard: some View {
+        cardShell {
+            HStack {
+                badge(color: Color(hex: 0x2BC8D8), icon: "target")
+                Spacer()
+                cardTitle("目标")
+            }
+            Text("专属计划未开始")
+                .font(.system(size: 19, weight: .semibold))
+                .padding(.top, 8)
+            Text("去开始")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Color(hex: 0x2BC8D8), in: Capsule())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
+            HStack(spacing: 8) {
+                ForEach(0..<4, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.black.opacity(0.12))
+                        .frame(height: 18)
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private var waterCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        return ZStack {
+            shape
+                .fill(cardBg)
+
+            WaterWaveStrip(
+                isDark: isDark,
+                progress: CGFloat(appState.waterProgress),
+                topColors: [Color(hex: 0xA6A0FF), Color(hex: 0x8D87F7)],
+                bottomColors: [Color(hex: 0x8B88F5), Color(hex: 0x7473E5)]
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    badge(color: Color(hex: 0x7567F2), icon: "drop.fill")
+                    Spacer()
+                    Button {
+                        showWaterCenter = true
+                    } label: {
+                        cardTitle("喝水")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+
+                Text("\(appState.waterIntakeMl) ml")
+                    .font(.system(size: 22, weight: .bold))
+                    .padding(.top, 8)
+
+                Text("目标 \(appState.waterGoalMl)ml")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(textSecondary)
+
+                Spacer(minLength: 8)
+
+                Button {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+                        appState.addWater()
+                    }
+                } label: {
+                    Text("+\(appState.waterCupMl)ml")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .background(Color(hex: 0x7567F2), in: Capsule())
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .buttonStyle(PlainButtonStyle())
+                .padding(.bottom, 12)
+            }
+            .padding(16)
+            .frame(height: 222, alignment: .topLeading)
+            .foregroundStyle(textPrimary)
+        }
+        .frame(height: 222)
+        .clipShape(shape)
+        .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.045), radius: 8, x: 0, y: 4)
+    }
+
+    private var stepsCard: some View {
+        cardShell {
+            HStack {
+                badge(color: Color(hex: 0x35DA53), icon: "shoeprints.fill")
+                Spacer()
+                cardTitle("步数")
+            }
+            ZStack {
+                Circle()
+                    .stroke(Color.black.opacity(0.06), lineWidth: 12)
+                Circle()
+                    .trim(from: 0, to: 0.35)
+                    .stroke(Color(hex: 0x35DA53), style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 2) {
+                    Text("0")
+                        .font(.system(size: 28, weight: .bold))
+                    Text("步")
+                        .font(.system(size: 14))
+                        .foregroundStyle(textSecondary)
+                }
+            }
+            .frame(width: 124, height: 124)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        }
+    }
+
+    private var nutritionCard: some View {
+        cardShell {
+            HStack {
+                badge(color: Color(hex: 0x1FB25B), icon: "leaf.fill")
+                Spacer()
+                cardTitle("营养")
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                nutrientRow("蛋白", appState.totalTodayProtein, appState.settings.macroProtein, Color(hex: 0x1FB25B))
+                nutrientRow("碳水", appState.totalTodayCarbs, appState.settings.macroCarbs, Color(hex: 0x35A0F2))
+                nutrientRow("脂肪", appState.totalTodayFat, appState.settings.macroFat, Color(hex: 0xF7B733))
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private func nutrientRow(_ name: String, _ value: Int, _ target: Int, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(name)
+                    .font(.system(size: 14.5, weight: .semibold))
+                Spacer()
+                Text("\(value)/\(target)g")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(textSecondary)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(divider)
+                    Capsule().fill(color).frame(width: geo.size.width * CGFloat(min(1.0, target > 0 ? Double(value) / Double(target) : 0)))
+                }
+            }
+            .frame(height: 7)
+        }
+    }
+
+    private func cardShell<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            content()
+        }
+        .padding(16)
+        .frame(height: 222, alignment: .topLeading)
+        .foregroundStyle(textPrimary)
+        .background(cardBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.045), radius: 8, x: 0, y: 4)
+        .clipped()
+    }
+
+    private func badge(color: Color, icon: String) -> some View {
+        Circle()
+            .fill(color)
+            .frame(width: 50, height: 50)
+            .overlay(
+                Image(systemName: icon)
+                    .font(.system(size: 21, weight: .bold))
+                    .foregroundStyle(.white)
+            )
+    }
+
+    private func cardTitle(_ title: String) -> some View {
+        HStack(spacing: 3) {
+            Text(title)
+                .font(.system(size: 20, weight: .semibold))
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(textSecondary)
+        }
+    }
+
+    private func dateLabel(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+}
+
+private struct DashedArc: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.addArc(
+            center: CGPoint(x: rect.midX, y: rect.maxY),
+            radius: rect.width / 2.2,
+            startAngle: .degrees(205),
+            endAngle: .degrees(-25),
+            clockwise: false
+        )
+        return p
+    }
+}
+
+private struct WaveShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: rect.height * 0.55))
+        p.addCurve(
+            to: CGPoint(x: rect.width * 0.5, y: rect.height * 0.82),
+            control1: CGPoint(x: rect.width * 0.2, y: rect.height * 0.9),
+            control2: CGPoint(x: rect.width * 0.35, y: rect.height * 0.65)
+        )
+        p.addCurve(
+            to: CGPoint(x: rect.width, y: rect.height * 0.55),
+            control1: CGPoint(x: rect.width * 0.65, y: rect.height * 0.95),
+            control2: CGPoint(x: rect.width * 0.82, y: rect.height * 0.22)
+        )
+        p.addLine(to: CGPoint(x: rect.width, y: rect.height))
+        p.addLine(to: CGPoint(x: 0, y: rect.height))
+        p.closeSubpath()
+        return p
+    }
+}
+
+private struct WaterWaveStrip: View {
+    let isDark: Bool
+    let progress: CGFloat
+    let topColors: [Color]
+    let bottomColors: [Color]
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 36.0)) { timeline in
+            GeometryReader { geo in
+                let clamped = max(0, min(1, progress))
+                let fillLevel = 0.03 + clamped * 0.58
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let phase1 = CGFloat((time.truncatingRemainder(dividingBy: 3.4)) / 3.4)
+                let phase2 = CGFloat((time.truncatingRemainder(dividingBy: 2.7)) / 2.7)
+
+                ZStack {
+                    WaterFillShape(
+                        level: fillLevel,
+                        phase: phase1,
+                        amplitude: 6.0
+                    )
+                    .fill(
+                        LinearGradient(
+                            colors: bottomColors,
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .opacity(isDark ? 0.82 : 0.94)
+
+                    WaterFillShape(
+                        level: min(1, fillLevel + 0.012),
+                        phase: 1 - phase2,
+                        amplitude: 4.2
+                    )
+                        .fill(
+                            LinearGradient(
+                                colors: topColors,
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    .opacity(isDark ? 0.56 : 0.64)
+                }
+                .animation(.easeInOut(duration: 0.46), value: fillLevel)
+                .clipped()
+            }
+        }
+    }
+}
+
+private struct WaterFillShape: Shape {
+    var level: CGFloat    // 0...1, from bottom to top
+    var phase: CGFloat    // 0...1
+    var amplitude: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(level, phase) }
+        set {
+            level = newValue.first
+            phase = newValue.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let clampedLevel = max(0, min(1, level))
+        let baseY = rect.height * (1 - clampedLevel)
+        let waveLength = max(60, rect.width * 0.82)
+        let frequency = (2 * CGFloat.pi) / waveLength
+        let phaseOffset = phase * 2 * CGFloat.pi
+
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: rect.height))
+        p.addLine(to: CGPoint(x: 0, y: baseY))
+
+        var x: CGFloat = 0
+        while x <= rect.width {
+            let y = baseY + sin(x * frequency + phaseOffset) * amplitude
+            p.addLine(to: CGPoint(x: x, y: y))
+            x += 2
+        }
+
+        p.addLine(to: CGPoint(x: rect.width, y: rect.height))
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct RecordsView: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 12) {
+                    ForEach(appState.mealRecords) { record in
+                        AppCard {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text(record.createdAt, style: .date)
+                                    Text(record.createdAt, style: .time)
+                                    Spacer()
+                                    Text("\(record.totalKcal) kcal")
+                                        .font(.system(size: 15, weight: .semibold))
+                                }
+                                .font(.subheadline)
+
+                                if !record.dishes.isEmpty {
+                                    Text(record.dishes.map { $0.name }.joined(separator: " · "))
+                                        .font(.footnote)
+                                        .foregroundStyle(AppPalette.textSecondary)
+                                }
+                            }
+                        }
+                    }
+
+                    if appState.mealRecords.isEmpty {
+                        AppCard {
+                            Text("暂无记录")
+                                .foregroundStyle(AppPalette.textSecondary)
+                        }
+                    }
+                }
+                .padding(16)
+                .padding(.bottom, 92)
+            }
+            .background(AppPalette.pageGradient)
+            .navigationTitle("记录")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("刷新") {
+                        Task {
+                            await appState.refreshMeals()
+                            await appState.refreshUsage()
+                        }
+                    }
+                }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+}

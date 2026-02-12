@@ -1,17 +1,18 @@
-//
-//  eatcleanApp.swift
-//  eatclean
-//
-//  Created by 吴少强 on 2026/2/11.
-//
-
 import SwiftUI
 
 @main
 struct eatcleanApp: App {
+    @StateObject private var appState = AppState()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootContainerView()
+                .environmentObject(appState)
+                .task {
+                    if !appState.isBootstrapped {
+                        await appState.bootstrap()
+                    }
+                }
         }
     }
 }

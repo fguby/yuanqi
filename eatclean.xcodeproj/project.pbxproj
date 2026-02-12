@@ -6,7 +6,12 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		92CC48AD2F3CA131000048EC /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 92CC48AC2F3CA131000048EC /* StoreKit.framework */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
+		92CC48AC2F3CA131000048EC /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 		BE7223902F3C5839003771CA /* eatclean.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = eatclean.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -23,16 +28,26 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				92CC48AD2F3CA131000048EC /* StoreKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		92CC48AB2F3CA131000048EC /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				92CC48AC2F3CA131000048EC /* StoreKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		BE7223872F3C5839003771CA = {
 			isa = PBXGroup;
 			children = (
 				BE7223922F3C5839003771CA /* eatclean */,
+				92CC48AB2F3CA131000048EC /* Frameworks */,
 				BE7223912F3C5839003771CA /* Products */,
 			);
 			sourceTree = "<group>";
@@ -251,16 +266,24 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = eatclean/eatclean.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 458LU73DT8;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_API_BASE_URL = "http://118.196.47.83/api/v1";
+				INFOPLIST_KEY_CFBundleDisplayName = "元气食光";
+				INFOPLIST_KEY_NSCameraUsageDescription = "用于拍摄菜单和食物照片";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "用于保存识别相关图片";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择菜单和食物照片";
+				INFOPLIST_KEY_SUBSCRIPTION_PRODUCT_IDS = "com.midoriya.eatclean.yearly,com.midoriya.eatclean.monthly";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -283,16 +306,24 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = eatclean/eatclean.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 458LU73DT8;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_API_BASE_URL = "http://118.196.47.83/api/v1";
+				INFOPLIST_KEY_CFBundleDisplayName = "元气食光";
+				INFOPLIST_KEY_NSCameraUsageDescription = "用于拍摄菜单和食物照片";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "用于保存识别相关图片";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择菜单和食物照片";
+				INFOPLIST_KEY_SUBSCRIPTION_PRODUCT_IDS = "com.midoriya.eatclean.yearly,com.midoriya.eatclean.monthly";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
