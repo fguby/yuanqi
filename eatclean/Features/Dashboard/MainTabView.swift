@@ -157,6 +157,7 @@ struct HomeDashboardView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showWeightSetup = false
     @State private var showWaterCenter = false
+    @State private var showWorkoutPlanner = false
 
     private var isDark: Bool { colorScheme == .dark }
     private var pageBg: Color { isDark ? Color(hex: 0x0F1722) : Color(hex: 0xF0ECEB) }
@@ -166,7 +167,12 @@ struct HomeDashboardView: View {
     private var divider: Color { isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06) }
 
     private var remainingCalories: Int {
-        max(0, appState.settings.calorieTarget - appState.totalTodayCalories)
+        max(0, appState.settings.calorieTarget - appState.totalTodayCalories + appState.totalTodayWorkoutKcal)
+    }
+
+    private var calorieProgress: Double {
+        let target = max(1, appState.settings.calorieTarget)
+        return min(1.0, Double(appState.totalTodayCalories) / Double(target))
     }
 
     var body: some View {
@@ -191,11 +197,15 @@ struct HomeDashboardView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .fullScreenCover(isPresented: $showWeightSetup) {
-            WeightSetupView(initialWeightKg: Double(appState.settings.weight))
+            WeightSetupView(initialWeightKg: appState.todayWeightKg)
                 .environmentObject(appState)
         }
         .fullScreenCover(isPresented: $showWaterCenter) {
             HydrationCenterView()
+                .environmentObject(appState)
+        }
+        .fullScreenCover(isPresented: $showWorkoutPlanner) {
+            WorkoutPlanView()
                 .environmentObject(appState)
         }
     }
@@ -232,57 +242,180 @@ struct HomeDashboardView: View {
     }
 
     private var calorieCard: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 14) {
             HStack {
-                Circle()
-                    .fill(Color(hex: 0xF4A72F))
-                    .frame(width: 48, height: 48)
-                    .overlay(Image(systemName: "flame.fill").foregroundStyle(.white).font(.system(size: 23)))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("CALORIE CORE")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .kerning(1.2)
+                        .foregroundStyle(isDark ? Color(hex: 0x86B8FF) : Color(hex: 0x3E73D9))
+                    HStack(spacing: 8) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(Color(hex: 0xFFAD40))
+                        Text("热量中控")
+                            .font(.system(size: 21, weight: .black))
+                            .foregroundStyle(isDark ? Color(hex: 0xEAF4FF) : Color(hex: 0x17345B))
+                    }
+                }
+
                 Spacer()
+
                 HStack(spacing: 6) {
-                    Text("热量").font(.system(size: 19, weight: .semibold))
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(textSecondary)
+                    Circle()
+                        .fill(Color(hex: 0x35B3FF))
+                        .frame(width: 6, height: 6)
+                    Text("目标 \(appState.settings.calorieTarget)")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(isDark ? Color(hex: 0xBFD8FA) : Color(hex: 0x4A6990))
                 }
+                .padding(.horizontal, 11)
+                .frame(height: 30)
+                .background((isDark ? Color(hex: 0x1A2E47) : Color(hex: 0xE9F2FF)), in: Capsule())
+                .overlay(Capsule().stroke(isDark ? Color(hex: 0x2A4971) : Color(hex: 0xBED5F5), lineWidth: 1))
             }
 
-            ZStack {
-                DashedArc()
-                    .stroke(style: StrokeStyle(lineWidth: 10, lineCap: .round, dash: [44, 20]))
-                    .foregroundStyle(Color.black.opacity(0.09))
-                    .frame(width: 206, height: 104)
-
-                VStack(spacing: 2) {
-                    Text("还可以吃")
-                        .font(.system(size: 19))
-                        .foregroundStyle(textSecondary)
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("剩余热量")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(isDark ? Color(hex: 0x8FB2D9) : Color(hex: 0x5A7EA8))
                     Text("\(remainingCalories)")
-                        .font(.system(size: 54, weight: .bold))
-                        .foregroundStyle(textPrimary)
+                        .font(.system(size: 54, weight: .black, design: .rounded))
+                        .foregroundStyle(isDark ? Color.white : Color(hex: 0x112B4A))
                     Text("推荐吃\(remainingCalories)千卡")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(textSecondary)
-                }
-            }
-            .padding(.top, -4)
-
-            HStack {
-                VStack(spacing: 6) {
-                    Text("\(appState.totalTodayCalories)").font(.system(size: 46, weight: .medium))
-                    Text("饮食摄入").font(.system(size: 18)).foregroundStyle(textSecondary)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(isDark ? Color(hex: 0x9EB9D7) : Color(hex: 0x637D9F))
                 }
                 Spacer()
-                VStack(spacing: 6) {
-                    Text("0").font(.system(size: 46, weight: .medium))
-                    Text("运动消耗").font(.system(size: 18)).foregroundStyle(textSecondary)
+
+                ZStack {
+                    Circle()
+                        .stroke(isDark ? Color(hex: 0x2A4060) : Color(hex: 0xDCE8F7), lineWidth: 11)
+                        .frame(width: 116, height: 116)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(calorieProgress))
+                        .stroke(
+                            AngularGradient(
+                                gradient: Gradient(colors: [Color(hex: 0x49C6FF), Color(hex: 0x2F87FF), Color(hex: 0x7D66FF)]),
+                                center: .center
+                            ),
+                            style: StrokeStyle(lineWidth: 11, lineCap: .round, lineJoin: .round)
+                        )
+                        .frame(width: 116, height: 116)
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeInOut(duration: 0.45), value: calorieProgress)
+                        .shadow(color: Color(hex: 0x4BB8FF).opacity(0.45), radius: 7, x: 0, y: 0)
+
+                    VStack(spacing: 2) {
+                        Text("\(Int(calorieProgress * 100))%")
+                            .font(.system(size: 24, weight: .black, design: .monospaced))
+                            .foregroundStyle(isDark ? Color.white : Color(hex: 0x153A63))
+                        Text("已摄入")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(isDark ? Color(hex: 0x9DB9D7) : Color(hex: 0x6687AD))
+                    }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, -8)
+
+            HStack(spacing: 12) {
+                calorieMetricModule(
+                    value: "\(appState.totalTodayCalories)",
+                    unit: "kcal",
+                    title: "饮食摄入",
+                    tint: Color(hex: 0x3AB7FF),
+                    icon: "fork.knife"
+                )
+                calorieMetricModule(
+                    value: "\(appState.totalTodayWorkoutKcal)",
+                    unit: "kcal",
+                    title: "运动消耗",
+                    tint: Color(hex: 0x40D884),
+                    icon: "figure.run"
+                )
+            }
         }
-        .padding(16)
-        .background(cardBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.045), radius: 8, x: 0, y: 4)
+        .padding(18)
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: isDark
+                                ? [Color(hex: 0x102033), Color(hex: 0x0E1A2A)]
+                                : [Color(hex: 0xF8FBFF), Color(hex: 0xECF4FF)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+
+                VStack(spacing: 12) {
+                    ForEach(0..<8, id: \.self) { _ in
+                        Rectangle()
+                            .fill(isDark ? Color.white.opacity(0.025) : Color(hex: 0x88AEEA).opacity(0.08))
+                            .frame(height: 1)
+                    }
+                }
+                .padding(.horizontal, 16)
+
+                HStack(spacing: 22) {
+                    ForEach(0..<12, id: \.self) { _ in
+                        Rectangle()
+                            .fill(isDark ? Color.white.opacity(0.018) : Color(hex: 0x88AEEA).opacity(0.06))
+                            .frame(width: 1)
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+        )
+        .overlay(
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(isDark ? Color(hex: 0x30537A).opacity(0.75) : Color(hex: 0xBDD6F7), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(Color(hex: 0x59B9FF).opacity(isDark ? 0.35 : 0.22), lineWidth: 2)
+                    .padding(1)
+            }
+        )
+        .shadow(color: Color(hex: 0x3E9FFF).opacity(isDark ? 0.28 : 0.15), radius: 14, x: 0, y: 8)
+    }
+
+    private func calorieMetricModule(value: String, unit: String, title: String, tint: Color, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(tint)
+                Text(title)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(isDark ? Color(hex: 0x8FB2D9) : Color(hex: 0x5B7EA8))
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(.system(size: 27, weight: .black, design: .monospaced))
+                Text(unit)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(isDark ? Color(hex: 0x8FB2D9) : Color(hex: 0x5B7EA8))
+            }
+            .foregroundStyle(isDark ? Color.white : Color(hex: 0x132C4B))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(isDark ? Color(hex: 0x172A41).opacity(0.88) : Color(hex: 0xF3F8FF))
+        )
+        .overlay(
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(tint.opacity(isDark ? 0.45 : 0.32), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .trim(from: 0, to: 0.18)
+                    .stroke(tint.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .padding(1)
+            }
+        )
     }
 
     private var gridCards: some View {
@@ -335,28 +468,34 @@ struct HomeDashboardView: View {
     }
 
     private var trainingCard: some View {
-        cardShell {
-            HStack {
-                badge(color: Color(hex: 0xB9F84D), icon: "figure.highintensity.intervaltraining")
-                Spacer()
-                cardTitle("锻炼")
-            }
-            Text("0 kcal")
-                .font(.system(size: 22, weight: .bold))
-                .padding(.top, 8)
-            HStack(alignment: .bottom, spacing: 14) {
-                ForEach([16, 44, 12, 58, 42, 22, 50], id: \.self) { h in
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(hex: 0xF5D28B))
-                        .frame(width: 12, height: CGFloat(h))
+        Button {
+            showWorkoutPlanner = true
+        } label: {
+            cardShell {
+                HStack {
+                    badge(color: Color(hex: 0xB9F84D), icon: "figure.highintensity.intervaltraining")
+                    Spacer()
+                    cardTitle("锻炼")
                 }
+                Text("\(appState.totalTodayWorkoutKcal) kcal")
+                    .font(.system(size: 22, weight: .bold))
+                    .padding(.top, 8)
+                HStack(alignment: .bottom, spacing: 14) {
+                    ForEach(workoutChartHeights.indices, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(hex: 0xF5D28B))
+                            .frame(width: 12, height: workoutChartHeights[i])
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                Text(workoutSubtitle)
+                    .font(.system(size: 16))
+                    .foregroundStyle(textSecondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            Text("演示数据")
-                .font(.system(size: 16))
-                .foregroundStyle(textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .buttonStyle(PlainButtonStyle())
     }
 
     private var goalCard: some View {
@@ -551,6 +690,39 @@ struct HomeDashboardView: View {
         f.locale = Locale(identifier: "zh_CN")
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: date)
+    }
+
+    private var workoutSubtitle: String {
+        let sessions = appState.todayWorkoutSessions
+        if sessions.isEmpty {
+            return "已选\(appState.workoutPreviewName) · \(appState.workoutPreviewMinutes)分钟"
+        }
+        if let latest = sessions.first {
+            return "\(sessions.count)次 · \(appState.totalTodayWorkoutMinutes)分钟 · 最近\(latest.name)"
+        }
+        return "\(sessions.count)次 · \(appState.totalTodayWorkoutMinutes)分钟"
+    }
+
+    private var workoutChartHeights: [CGFloat] {
+        let sessions = appState.todayWorkoutSessions
+        if sessions.isEmpty {
+            let baseKcal = max(60, Int(round(appState.workoutPreviewMET * Double(appState.settings.weight) * Double(appState.workoutPreviewMinutes) / 60.0)))
+            let seeds: [Double] = [0.34, 0.48, 0.65, 0.75, 0.7, 0.56, 0.42]
+            return seeds.map { seed in
+                let val = Double(baseKcal) * seed / 14.0
+                return CGFloat(max(14, min(60, val)))
+            }
+        }
+        let values = sessions.prefix(7).map { $0.kcal }
+        let maxVal = max(120, values.max() ?? 120)
+        var heights = values.map { v -> CGFloat in
+            let ratio = CGFloat(Double(v) / Double(maxVal))
+            return 14 + ratio * 46
+        }
+        while heights.count < 7 {
+            heights.insert(12, at: 0)
+        }
+        return heights
     }
 }
 

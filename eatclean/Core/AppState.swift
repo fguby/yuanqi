@@ -21,6 +21,16 @@ final class AppState: ObservableObject {
     @Published var waterIntakeMl: Int = 0
     @Published var waterLogs: [WaterLog] = []
     @Published var waterDateKey: String = ""
+    @Published var todayWorkoutName: String = ""
+    @Published var todayWorkoutMinutes: Int = 0
+    @Published var todayWorkoutKcal: Int = 0
+    @Published var workoutLogs: [WorkoutSession] = []
+    @Published var workoutDateKey: String = ""
+    @Published var workoutPreviewName: String = "慢跑"
+    @Published var workoutPreviewMinutes: Int = 35
+    @Published var workoutPreviewMET: Double = 7.0
+    @Published var weightLogs: [WeightEntry] = []
+    @Published var dailyHealthSnapshots: [DailyHealthSnapshot] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var avatarPreviewURL: URL?
@@ -38,8 +48,20 @@ final class AppState: ObservableObject {
         waterIntakeMl = LocalStore.defaults.object(forKey: "water_intake_ml") as? Int ?? 0
         waterDateKey = LocalStore.defaults.string(forKey: "water_date_key") ?? Self.dayKey(Date())
         waterLogs = LocalStore.load([WaterLog].self, key: "water_logs", fallback: [])
+        workoutLogs = LocalStore.load([WorkoutSession].self, key: "workout_logs", fallback: [])
+        workoutDateKey = LocalStore.defaults.string(forKey: "workout_date_key") ?? Self.dayKey(Date())
+        workoutPreviewName = LocalStore.defaults.string(forKey: "workout_preview_name") ?? "慢跑"
+        workoutPreviewMinutes = LocalStore.defaults.object(forKey: "workout_preview_minutes") as? Int ?? 35
+        let previewMETValue = LocalStore.defaults.object(forKey: "workout_preview_met") as? Double ?? 7.0
+        workoutPreviewMET = max(2.0, min(15.0, previewMETValue))
+        weightLogs = LocalStore.load([WeightEntry].self, key: "weight_logs", fallback: [])
+        dailyHealthSnapshots = LocalStore.load([DailyHealthSnapshot].self, key: "daily_health_snapshots", fallback: [])
         onboardingCompleted = LocalStore.defaults.bool(forKey: "onboarding_completed")
         ensureWaterDateCurrent()
+        ensureWorkoutDateCurrent()
+        trimWeightLogs()
+        refreshLegacyWorkoutSummary()
+        upsertTodayHealthSnapshot()
 
         await NotificationService.shared.requestAuthorization()
 
@@ -49,6 +71,7 @@ final class AppState: ObservableObject {
             async let mealsTask: Void = refreshMeals()
             async let chatTask: Void = refreshChatHistory()
             _ = await (settingsTask, usageTask, mealsTask, chatTask)
+            await syncDailyIntakeToServer()
         }
         await NotificationService.shared.sync(settings: settings)
         isBootstrapped = true
@@ -93,6 +116,7 @@ final class AppState: ObservableObject {
             await refreshUsage()
             await refreshMeals()
             await refreshChatHistory()
+            await syncDailyIntakeToServer()
             await NotificationService.shared.sync(settings: settings)
         } catch {
             errorMessage = error.localizedDescription
@@ -126,6 +150,7 @@ final class AppState: ObservableObject {
             await refreshUsage()
             await refreshMeals()
             await refreshChatHistory()
+            await syncDailyIntakeToServer()
             await NotificationService.shared.sync(settings: settings)
         } catch {
             errorMessage = error.localizedDescription
@@ -199,6 +224,8 @@ final class AppState: ObservableObject {
             let records: [MealRecord] = try await api.get("/meals?limit=50", token: session.token)
             mealRecords = records.sorted(by: { $0.createdAt > $1.createdAt })
             persistMeals()
+            upsertTodayHealthSnapshot()
+            await syncDailyIntakeToServer()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -323,6 +350,8 @@ final class AppState: ObservableObject {
             let record: MealRecord = try await api.post("/meals/photo", body: body, token: session.token)
             mealRecords.insert(record, at: 0)
             persistMeals()
+            upsertTodayHealthSnapshot()
+            await syncDailyIntakeToServer()
             await refreshUsage()
         } catch {
             errorMessage = error.localizedDescription
@@ -559,6 +588,32 @@ final class AppState: ObservableObject {
         }
     }
 
+    var todayWorkoutSessions: [WorkoutSession] {
+        let cal = Calendar.current
+        return workoutLogs.filter { cal.isDateInToday($0.createdAt) }
+            .sorted(by: { $0.createdAt > $1.createdAt })
+    }
+
+    var totalTodayWorkoutKcal: Int {
+        todayWorkoutSessions.reduce(0) { $0 + $1.kcal }
+    }
+
+    var totalTodayWorkoutMinutes: Int {
+        todayWorkoutSessions.reduce(0) { $0 + $1.minutes }
+    }
+
+    var latestTodayWorkout: WorkoutSession? {
+        todayWorkoutSessions.first
+    }
+
+    var todayWeightKg: Double {
+        let cal = Calendar.current
+        if let latest = weightLogs.first(where: { cal.isDateInToday($0.createdAt) }) {
+            return latest.kg
+        }
+        return Double(settings.weight)
+    }
+
     var waterProgress: Double {
         guard waterGoalMl > 0 else { return 0 }
         return min(1, Double(waterIntakeMl) / Double(waterGoalMl))
@@ -576,6 +631,8 @@ final class AppState: ObservableObject {
         waterIntakeMl += amount
         waterLogs.insert(.init(createdAt: Date(), amountMl: amount), at: 0)
         persistWater()
+        upsertTodayHealthSnapshot()
+        Task { await syncDailyIntakeToServer() }
     }
 
     func undoLastWater() {
@@ -584,6 +641,8 @@ final class AppState: ObservableObject {
         waterLogs.removeFirst()
         waterIntakeMl = max(0, waterIntakeMl - first.amountMl)
         persistWater()
+        upsertTodayHealthSnapshot()
+        Task { await syncDailyIntakeToServer() }
     }
 
     func updateWaterCup(ml: Int) {
@@ -594,6 +653,75 @@ final class AppState: ObservableObject {
     func updateWaterGoal(ml: Int) {
         waterGoalMl = max(1200, min(6000, ml))
         persistWater()
+    }
+
+    func setTodayWorkout(name: String, minutes: Int, kcal: Int) {
+        addWorkoutSession(name: name, minutes: minutes, met: inferredMET(fromKcal: kcal, minutes: minutes))
+    }
+
+    func clearTodayWorkout() {
+        ensureWorkoutDateCurrent()
+        let cal = Calendar.current
+        workoutLogs.removeAll(where: { cal.isDateInToday($0.createdAt) })
+        refreshLegacyWorkoutSummary()
+        persistWorkout()
+        upsertTodayHealthSnapshot()
+        Task { await syncDailyIntakeToServer() }
+    }
+
+    func addWorkoutSession(name: String, minutes: Int, met: Double, icon: String = "figure.run") {
+        ensureWorkoutDateCurrent()
+        let safeMinutes = max(5, min(240, minutes))
+        let safeMET = max(2.0, min(15.0, met))
+        let weight = todayWeightKg
+        let kcal = Int(round(safeMET * weight * Double(safeMinutes) / 60.0))
+        let session = WorkoutSession(
+            createdAt: Date(),
+            name: name,
+            minutes: safeMinutes,
+            met: safeMET,
+            kcal: max(1, kcal),
+            icon: icon
+        )
+        workoutLogs.insert(session, at: 0)
+        updateWorkoutPreview(name: name, minutes: safeMinutes, met: safeMET)
+        refreshLegacyWorkoutSummary()
+        persistWorkout()
+        upsertTodayHealthSnapshot()
+        Task { await syncDailyIntakeToServer() }
+    }
+
+    func removeWorkoutSession(_ id: UUID) {
+        workoutLogs.removeAll(where: { $0.id == id })
+        refreshLegacyWorkoutSummary()
+        persistWorkout()
+        upsertTodayHealthSnapshot()
+        Task { await syncDailyIntakeToServer() }
+    }
+
+    func recordTodayWeight(kg: Double) {
+        let safe = max(30, min(180, kg))
+        settings.weight = Int(round(safe))
+        persistSettings()
+
+        let cal = Calendar.current
+        weightLogs.removeAll(where: { cal.isDateInToday($0.createdAt) })
+        weightLogs.insert(.init(createdAt: Date(), kg: safe), at: 0)
+        trimWeightLogs()
+        persistWeightLogs()
+        upsertTodayHealthSnapshot()
+
+        Task {
+            await syncSettings()
+            await syncDailyIntakeToServer()
+        }
+    }
+
+    func updateWorkoutPreview(name: String, minutes: Int, met: Double) {
+        workoutPreviewName = name
+        workoutPreviewMinutes = max(5, min(240, minutes))
+        workoutPreviewMET = max(2.0, min(15.0, met))
+        persistWorkoutPreview()
     }
 
     func canUse(_ type: DailyUsageType) -> Bool {
@@ -631,6 +759,28 @@ final class AppState: ObservableObject {
         LocalStore.save(waterLogs, key: "water_logs")
     }
 
+    private func persistWorkout() {
+        LocalStore.defaults.set(todayWorkoutName, forKey: "today_workout_name")
+        LocalStore.defaults.set(todayWorkoutMinutes, forKey: "today_workout_minutes")
+        LocalStore.defaults.set(todayWorkoutKcal, forKey: "today_workout_kcal")
+        LocalStore.defaults.set(workoutDateKey, forKey: "workout_date_key")
+        LocalStore.save(workoutLogs, key: "workout_logs")
+    }
+
+    private func persistWorkoutPreview() {
+        LocalStore.defaults.set(workoutPreviewName, forKey: "workout_preview_name")
+        LocalStore.defaults.set(workoutPreviewMinutes, forKey: "workout_preview_minutes")
+        LocalStore.defaults.set(workoutPreviewMET, forKey: "workout_preview_met")
+    }
+
+    private func persistWeightLogs() {
+        LocalStore.save(weightLogs, key: "weight_logs")
+    }
+
+    private func persistDailyHealthSnapshots() {
+        LocalStore.save(dailyHealthSnapshots, key: "daily_health_snapshots")
+    }
+
     private func ensureWaterDateCurrent() {
         let today = Self.dayKey(Date())
         if waterDateKey != today {
@@ -647,6 +797,86 @@ final class AppState: ObservableObject {
         if recalculated != waterIntakeMl {
             waterIntakeMl = recalculated
             persistWater()
+        }
+    }
+
+    private func ensureWorkoutDateCurrent() {
+        let today = Self.dayKey(Date())
+        if workoutDateKey != today {
+            workoutDateKey = today
+            let cal = Calendar.current
+            workoutLogs.removeAll(where: { !cal.isDateInToday($0.createdAt) })
+            refreshLegacyWorkoutSummary()
+            persistWorkout()
+        }
+    }
+
+    private func trimWeightLogs() {
+        weightLogs = weightLogs
+            .sorted(by: { $0.createdAt > $1.createdAt })
+            .prefix(90)
+            .map { $0 }
+    }
+
+    private func refreshLegacyWorkoutSummary() {
+        let today = todayWorkoutSessions
+        todayWorkoutKcal = today.reduce(0) { $0 + $1.kcal }
+        todayWorkoutMinutes = today.reduce(0) { $0 + $1.minutes }
+        todayWorkoutName = today.first?.name ?? ""
+    }
+
+    private func upsertTodayHealthSnapshot() {
+        let day = Self.dayKey(Date())
+        let snapshot = DailyHealthSnapshot(
+            day: day,
+            updatedAt: Date(),
+            waterMl: waterIntakeMl,
+            weightKg: todayWeightKg,
+            workoutMinutes: totalTodayWorkoutMinutes,
+            workoutKcal: totalTodayWorkoutKcal,
+            workoutCount: todayWorkoutSessions.count,
+            intakeCalories: totalTodayCalories,
+            intakeProtein: totalTodayProtein,
+            intakeCarbs: totalTodayCarbs,
+            intakeFat: totalTodayFat
+        )
+        if let idx = dailyHealthSnapshots.firstIndex(where: { $0.day == day }) {
+            dailyHealthSnapshots[idx] = snapshot
+        } else {
+            dailyHealthSnapshots.append(snapshot)
+        }
+        dailyHealthSnapshots = dailyHealthSnapshots.sorted(by: { $0.day > $1.day }).prefix(30).map { $0 }
+        persistDailyHealthSnapshots()
+    }
+
+    private func inferredMET(fromKcal kcal: Int, minutes: Int) -> Double {
+        let weight = max(30, todayWeightKg)
+        let safeMinutes = max(5, minutes)
+        let met = (Double(max(0, kcal)) * 60.0) / (weight * Double(safeMinutes))
+        return max(2.0, min(15.0, met))
+    }
+
+    func syncDailyIntakeToServer() async {
+        guard session.isLoggedIn else { return }
+        let today = Self.dayKey(Date())
+        let latestWeight = todayWeightKg
+        let body: [String: Any] = [
+            "date": today,
+            "calories": totalTodayCalories,
+            "protein": totalTodayProtein,
+            "carbs": totalTodayCarbs,
+            "fat": totalTodayFat,
+            "water_ml": waterIntakeMl,
+            "weight_kg": latestWeight,
+            "workout_minutes": totalTodayWorkoutMinutes,
+            "workout_kcal": totalTodayWorkoutKcal,
+            "workout_count": todayWorkoutSessions.count,
+            "client_time": Self.clientTime(Date())
+        ]
+        do {
+            _ = try await api.post("/intake/daily", body: body, token: session.token) as [String: AnyCodable]
+        } catch {
+            // Keep snapshot local for later server-side data sync when endpoints expand.
         }
     }
 
@@ -680,6 +910,89 @@ struct WaterLog: Codable, Identifiable {
         self.id = id
         self.createdAt = createdAt
         self.amountMl = amountMl
+    }
+}
+
+struct WorkoutSession: Codable, Identifiable {
+    let id: UUID
+    let createdAt: Date
+    let name: String
+    let minutes: Int
+    let met: Double
+    let kcal: Int
+    let icon: String
+
+    init(
+        id: UUID = UUID(),
+        createdAt: Date,
+        name: String,
+        minutes: Int,
+        met: Double,
+        kcal: Int,
+        icon: String
+    ) {
+        self.id = id
+        self.createdAt = createdAt
+        self.name = name
+        self.minutes = minutes
+        self.met = met
+        self.kcal = kcal
+        self.icon = icon
+    }
+}
+
+struct WeightEntry: Codable, Identifiable {
+    let id: UUID
+    let createdAt: Date
+    let kg: Double
+
+    init(id: UUID = UUID(), createdAt: Date, kg: Double) {
+        self.id = id
+        self.createdAt = createdAt
+        self.kg = kg
+    }
+}
+
+struct DailyHealthSnapshot: Codable, Identifiable {
+    let id: UUID
+    let day: String
+    let updatedAt: Date
+    let waterMl: Int
+    let weightKg: Double
+    let workoutMinutes: Int
+    let workoutKcal: Int
+    let workoutCount: Int
+    let intakeCalories: Int
+    let intakeProtein: Int
+    let intakeCarbs: Int
+    let intakeFat: Int
+
+    init(
+        id: UUID = UUID(),
+        day: String,
+        updatedAt: Date,
+        waterMl: Int,
+        weightKg: Double,
+        workoutMinutes: Int,
+        workoutKcal: Int,
+        workoutCount: Int,
+        intakeCalories: Int,
+        intakeProtein: Int,
+        intakeCarbs: Int,
+        intakeFat: Int
+    ) {
+        self.id = id
+        self.day = day
+        self.updatedAt = updatedAt
+        self.waterMl = waterMl
+        self.weightKg = weightKg
+        self.workoutMinutes = workoutMinutes
+        self.workoutKcal = workoutKcal
+        self.workoutCount = workoutCount
+        self.intakeCalories = intakeCalories
+        self.intakeProtein = intakeProtein
+        self.intakeCarbs = intakeCarbs
+        self.intakeFat = intakeFat
     }
 }
 

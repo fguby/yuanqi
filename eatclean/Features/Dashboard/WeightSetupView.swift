@@ -216,9 +216,8 @@ struct WeightSetupView: View {
     private var finishButton: some View {
         Button {
             saving = true
-            appState.settings.weight = Int(round(weightKg))
-            Task {
-                await appState.syncSettings()
+            appState.recordTodayWeight(kg: weightKg)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
                 saving = false
                 dismiss()
             }
