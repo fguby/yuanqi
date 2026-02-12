@@ -40,6 +40,7 @@ final class AppState: ObservableObject {
     func bootstrap() async {
         session = LocalStore.load(AuthSession.self, key: "auth_session", fallback: .init())
         settings = LocalStore.load(ProfileSettings.self, key: "profile_settings", fallback: .init())
+        ThemeManager.shared.applyFromSettings(settings)
         usage = LocalStore.load(UsageSnapshot.self, key: "usage_snapshot", fallback: .init())
         mealRecords = LocalStore.load([MealRecord].self, key: "meal_records", fallback: [])
         chatMessages = LocalStore.load([ChatMessage].self, key: "chat_messages", fallback: [])
@@ -111,6 +112,7 @@ final class AppState: ObservableObject {
             if let settingsRaw = payload["settings"]?.dictionaryValue {
                 settings = ProfileSettings.fromServer(settingsRaw.mapValues { $0.anyValue }, fallback: settings)
                 persistSettings()
+                ThemeManager.shared.applyFromSettings(settings)
             }
 
             await refreshUsage()
@@ -146,6 +148,7 @@ final class AppState: ObservableObject {
             if let settingsRaw = payload["settings"]?.dictionaryValue {
                 settings = ProfileSettings.fromServer(settingsRaw.mapValues { $0.anyValue }, fallback: settings)
                 persistSettings()
+                ThemeManager.shared.applyFromSettings(settings)
             }
             await refreshUsage()
             await refreshMeals()
@@ -187,6 +190,7 @@ final class AppState: ObservableObject {
             if let raw = resp["settings"]?.dictionaryValue {
                 settings = ProfileSettings.fromServer(raw.mapValues { $0.anyValue }, fallback: settings)
                 persistSettings()
+                ThemeManager.shared.applyFromSettings(settings)
                 await NotificationService.shared.sync(settings: settings)
             }
         } catch {

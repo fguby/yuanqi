@@ -9,12 +9,13 @@ struct MainTabView: View {
     }
 
     @EnvironmentObject private var appState: AppState
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: Tab = .home
     @State private var showScan = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            AppPalette.pageGradient.ignoresSafeArea()
+            AppPalette.themedPageGradient(for: colorScheme).ignoresSafeArea()
 
             Group {
                 switch selectedTab {
@@ -71,10 +72,13 @@ struct MainTabView: View {
 
 private struct BottomDockBar: View {
     @Environment(\.colorScheme) private var colorScheme
+    @EnvironmentObject private var themeManager: ThemeManager
     @Binding var selectedTab: MainTabView.Tab
     let onCenterTap: () -> Void
 
     private var isDark: Bool { colorScheme == .dark }
+    private var accentPrimary: Color { themeManager.accent.primary }
+    private var accentSecondary: Color { themeManager.accent.secondary }
 
     var body: some View {
         ZStack {
@@ -110,14 +114,14 @@ private struct BottomDockBar: View {
                     .frame(width: 62, height: 62)
                     .background(
                         LinearGradient(
-                            colors: [Color(hex: 0x35B3FF), Color(hex: 0x1F7FEF)],
+                            colors: [accentPrimary, accentSecondary],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
                         in: Circle()
                     )
                     .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 1.6))
-                    .shadow(color: Color(hex: 0x2A8FFF).opacity(0.35), radius: 12, x: 0, y: 7)
+                    .shadow(color: accentPrimary.opacity(0.35), radius: 12, x: 0, y: 7)
             }
             .offset(y: -9)
         }
@@ -136,14 +140,14 @@ private struct BottomDockBar: View {
                 Text(title)
                     .font(.system(size: 10.5, weight: .semibold))
             }
-            .foregroundStyle(active ? Color(hex: 0x37A9FF) : (isDark ? Color.white.opacity(0.82) : Color(hex: 0x4D6077)))
+            .foregroundStyle(active ? accentPrimary : (isDark ? Color.white.opacity(0.82) : Color(hex: 0x4D6077)))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
             .background(
                 Group {
                     if active {
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(isDark ? Color(hex: 0x1F3B59) : Color(hex: 0xE4F0FB))
+                            .fill(isDark ? Color(hex: 0x1F3B59) : AppPalette.primarySoft)
                     }
                 }
             )
@@ -154,17 +158,21 @@ private struct BottomDockBar: View {
 
 struct HomeDashboardView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var themeManager: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
     @State private var showWeightSetup = false
     @State private var showWaterCenter = false
     @State private var showWorkoutPlanner = false
 
     private var isDark: Bool { colorScheme == .dark }
-    private var pageBg: Color { isDark ? Color(hex: 0x0F1722) : Color(hex: 0xF0ECEB) }
-    private var cardBg: Color { isDark ? Color(hex: 0x182231) : .white }
-    private var textPrimary: Color { isDark ? Color(hex: 0xE5EDF8) : Color(hex: 0x23252A) }
-    private var textSecondary: Color { isDark ? Color(hex: 0x9AA9BD) : Color.black.opacity(0.45) }
-    private var divider: Color { isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06) }
+    private var accentPrimary: Color { themeManager.accent.primary }
+    private var accentSecondary: Color { themeManager.accent.secondary }
+    private var accentSoft: Color { themeManager.accent.soft }
+    private var pageGradient: LinearGradient { AppPalette.themedPageGradient(for: colorScheme) }
+    private var cardBg: Color { AppPalette.themedCardBackground(for: colorScheme) }
+    private var textPrimary: Color { AppPalette.themedTextPrimary(for: colorScheme) }
+    private var textSecondary: Color { AppPalette.themedTextSecondary(for: colorScheme) }
+    private var divider: Color { isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.06) }
 
     private var remainingCalories: Int {
         max(0, appState.settings.calorieTarget - appState.totalTodayCalories + appState.totalTodayWorkoutKcal)
@@ -178,7 +186,7 @@ struct HomeDashboardView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                pageBg.ignoresSafeArea()
+                pageGradient.ignoresSafeArea()
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 12) {
@@ -215,15 +223,15 @@ struct HomeDashboardView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("元气食光")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(isDark ? Color(hex: 0xD7E5FA) : Color(hex: 0x1E3047))
+                    .foregroundStyle(textPrimary)
                 Text("今日概览")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(isDark ? Color(hex: 0x8CA0B9) : Color(hex: 0x4F627A))
+                    .foregroundStyle(textSecondary)
             }
             Spacer()
             Text(dateLabel(Date()))
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isDark ? Color(hex: 0xC9DBF3) : Color(hex: 0x2B3E57))
+                .foregroundStyle(textPrimary.opacity(0.9))
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -232,9 +240,9 @@ struct HomeDashboardView: View {
             ZStack(alignment: .bottom) {
                 Rectangle()
                     .fill(.ultraThinMaterial)
-                    .overlay(Rectangle().fill(isDark ? Color(hex: 0x162131).opacity(0.92) : Color(hex: 0xF4F7FC).opacity(0.86)))
+                    .overlay(Rectangle().fill(isDark ? Color(hex: 0x162131).opacity(0.88) : Color.white.opacity(0.78)))
                 Rectangle()
-                    .fill(isDark ? Color.white.opacity(0.10) : Color(hex: 0xD5DEE9))
+                    .fill(isDark ? Color.white.opacity(0.10) : accentSoft.opacity(0.95))
                     .frame(height: 0.5)
             }
             .shadow(color: Color.black.opacity(isDark ? 0.20 : 0.05), radius: 6, x: 0, y: 3)
@@ -248,7 +256,7 @@ struct HomeDashboardView: View {
                     Text("CALORIE CORE")
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .kerning(1.2)
-                        .foregroundStyle(isDark ? Color(hex: 0x86B8FF) : Color(hex: 0x3E73D9))
+                        .foregroundStyle(isDark ? accentPrimary.opacity(0.9) : accentSecondary)
                     HStack(spacing: 8) {
                         Image(systemName: "flame.fill")
                             .font(.system(size: 18, weight: .bold))
@@ -263,7 +271,7 @@ struct HomeDashboardView: View {
 
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(Color(hex: 0x35B3FF))
+                        .fill(accentPrimary)
                         .frame(width: 6, height: 6)
                     Text("目标 \(appState.settings.calorieTarget)")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
@@ -272,7 +280,7 @@ struct HomeDashboardView: View {
                 .padding(.horizontal, 11)
                 .frame(height: 30)
                 .background((isDark ? Color(hex: 0x1A2E47) : Color(hex: 0xE9F2FF)), in: Capsule())
-                .overlay(Capsule().stroke(isDark ? Color(hex: 0x2A4971) : Color(hex: 0xBED5F5), lineWidth: 1))
+                .overlay(Capsule().stroke(isDark ? accentPrimary.opacity(0.34) : accentSecondary.opacity(0.2), lineWidth: 1))
             }
 
             HStack(alignment: .center, spacing: 16) {
@@ -297,7 +305,7 @@ struct HomeDashboardView: View {
                         .trim(from: 0, to: CGFloat(calorieProgress))
                         .stroke(
                             AngularGradient(
-                                gradient: Gradient(colors: [Color(hex: 0x49C6FF), Color(hex: 0x2F87FF), Color(hex: 0x7D66FF)]),
+                                gradient: Gradient(colors: [accentPrimary, accentSecondary, accentPrimary.opacity(0.92)]),
                                 center: .center
                             ),
                             style: StrokeStyle(lineWidth: 11, lineCap: .round, lineJoin: .round)
@@ -323,14 +331,14 @@ struct HomeDashboardView: View {
                     value: "\(appState.totalTodayCalories)",
                     unit: "kcal",
                     title: "饮食摄入",
-                    tint: Color(hex: 0x3AB7FF),
+                    tint: accentPrimary,
                     icon: "fork.knife"
                 )
                 calorieMetricModule(
                     value: "\(appState.totalTodayWorkoutKcal)",
                     unit: "kcal",
                     title: "运动消耗",
-                    tint: Color(hex: 0x40D884),
+                    tint: isDark ? Color(hex: 0x55E0A3) : Color(hex: 0x2DCB7C),
                     icon: "figure.run"
                 )
             }
@@ -343,7 +351,7 @@ struct HomeDashboardView: View {
                         LinearGradient(
                             colors: isDark
                                 ? [Color(hex: 0x102033), Color(hex: 0x0E1A2A)]
-                                : [Color(hex: 0xF8FBFF), Color(hex: 0xECF4FF)],
+                                : [Color.white, accentSoft.opacity(0.56)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -352,7 +360,7 @@ struct HomeDashboardView: View {
                 VStack(spacing: 12) {
                     ForEach(0..<8, id: \.self) { _ in
                         Rectangle()
-                            .fill(isDark ? Color.white.opacity(0.025) : Color(hex: 0x88AEEA).opacity(0.08))
+                            .fill(isDark ? Color.white.opacity(0.025) : accentSecondary.opacity(0.08))
                             .frame(height: 1)
                     }
                 }
@@ -361,7 +369,7 @@ struct HomeDashboardView: View {
                 HStack(spacing: 22) {
                     ForEach(0..<12, id: \.self) { _ in
                         Rectangle()
-                            .fill(isDark ? Color.white.opacity(0.018) : Color(hex: 0x88AEEA).opacity(0.06))
+                            .fill(isDark ? Color.white.opacity(0.018) : accentSecondary.opacity(0.06))
                             .frame(width: 1)
                     }
                 }
@@ -371,13 +379,13 @@ struct HomeDashboardView: View {
         .overlay(
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(isDark ? Color(hex: 0x30537A).opacity(0.75) : Color(hex: 0xBDD6F7), lineWidth: 1)
+                    .stroke(isDark ? accentPrimary.opacity(0.3) : accentSecondary.opacity(0.2), lineWidth: 1)
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color(hex: 0x59B9FF).opacity(isDark ? 0.35 : 0.22), lineWidth: 2)
+                    .stroke(accentPrimary.opacity(isDark ? 0.28 : 0.2), lineWidth: 2)
                     .padding(1)
             }
         )
-        .shadow(color: Color(hex: 0x3E9FFF).opacity(isDark ? 0.28 : 0.15), radius: 14, x: 0, y: 8)
+        .shadow(color: accentPrimary.opacity(isDark ? 0.24 : 0.12), radius: 14, x: 0, y: 8)
     }
 
     private func calorieMetricModule(value: String, unit: String, title: String, tint: Color, icon: String) -> some View {
@@ -531,20 +539,28 @@ struct HomeDashboardView: View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return ZStack {
             shape
-                .fill(cardBg)
+                .fill(
+                    LinearGradient(
+                        colors: isDark
+                            ? [Color(hex: 0x1A273A), Color(hex: 0x141F2E)]
+                            : [cardBg, accentSoft.opacity(0.48)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
 
             WaterWaveStrip(
                 isDark: isDark,
                 progress: CGFloat(appState.waterProgress),
-                topColors: [Color(hex: 0xA6A0FF), Color(hex: 0x8D87F7)],
-                bottomColors: [Color(hex: 0x8B88F5), Color(hex: 0x7473E5)]
+                topColors: [accentPrimary.opacity(0.66), accentSecondary.opacity(0.6)],
+                bottomColors: [accentSecondary.opacity(0.76), accentPrimary.opacity(0.62)]
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    badge(color: Color(hex: 0x7567F2), icon: "drop.fill")
+                    badge(color: accentSecondary, icon: "drop.fill")
                     Spacer()
                     Button {
                         showWaterCenter = true
@@ -574,7 +590,7 @@ struct HomeDashboardView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 8)
-                        .background(Color(hex: 0x7567F2), in: Capsule())
+                        .background(AppPalette.primaryHeroGradient, in: Capsule())
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .buttonStyle(PlainButtonStyle())
@@ -659,7 +675,20 @@ struct HomeDashboardView: View {
         .padding(16)
         .frame(height: 222, alignment: .topLeading)
         .foregroundStyle(textPrimary)
-        .background(cardBg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(
+            LinearGradient(
+                colors: isDark
+                    ? [Color(hex: 0x1A273A), Color(hex: 0x141F2E)]
+                    : [cardBg, accentSoft.opacity(0.42)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(isDark ? Color.white.opacity(0.06) : accentSoft.opacity(0.9), lineWidth: 1)
+        )
         .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.045), radius: 8, x: 0, y: 4)
         .clipped()
     }

@@ -27,8 +27,12 @@ struct ProfileSettings: Codable {
     var userName: String = "大胡子"
 
     var goalType: String = "增肌"
+    var goalPace: String = "标准"
     var dietPreferences: [String] = ["高蛋白"]
     var excludedFoods: [String] = []
+    var allergyItems: [String] = []
+    var diseaseHistory: [String] = []
+    var birthDateISO: String = ""
 
     var calorieTarget: Int = 2400
     var macroProtein: Int = 160
@@ -56,6 +60,8 @@ struct ProfileSettings: Codable {
     var waterReminderEnabled: Bool = false
     var waterReminderInterval: Int = 60
     var dailyTipsEnabled: Bool = true
+    var themeAccent: String = ThemeAccent.blue.rawValue
+    var themeAppearance: String = ThemeAppearance.system.rawValue
 
     func toServerPayload() -> [String: Any] {
         [
@@ -65,8 +71,12 @@ struct ProfileSettings: Codable {
             "gender": gender,
             "user_name": userName,
             "goal_type": goalType,
+            "goal_pace": goalPace,
             "diet_preferences": dietPreferences,
             "excluded_foods": excludedFoods,
+            "allergy_items": allergyItems,
+            "disease_history": diseaseHistory,
+            "birth_date": birthDateISO,
             "weekly_training_days": weeklyTrainingDays,
             "cheat_frequency": cheatFrequency,
             "training_experience": trainingExperience,
@@ -90,7 +100,9 @@ struct ProfileSettings: Codable {
             "water_reminder_interval": waterReminderInterval,
             "daily_tips_enabled": dailyTipsEnabled,
             "shake_to_scan_enabled": shakeToScanEnabled,
-            "shake_sensitivity": shakeSensitivity
+            "shake_sensitivity": shakeSensitivity,
+            "theme_accent": themeAccent,
+            "theme_appearance": themeAppearance
         ]
     }
 
@@ -102,8 +114,12 @@ struct ProfileSettings: Codable {
         value.gender = (dict["gender"] as? String) ?? fallback.gender
         value.userName = (dict["user_name"] as? String) ?? fallback.userName
         value.goalType = (dict["goal_type"] as? String) ?? fallback.goalType
+        value.goalPace = (dict["goal_pace"] as? String) ?? fallback.goalPace
         value.dietPreferences = (dict["diet_preferences"] as? [String]) ?? fallback.dietPreferences
         value.excludedFoods = (dict["excluded_foods"] as? [String]) ?? fallback.excludedFoods
+        value.allergyItems = (dict["allergy_items"] as? [String]) ?? fallback.allergyItems
+        value.diseaseHistory = (dict["disease_history"] as? [String]) ?? fallback.diseaseHistory
+        value.birthDateISO = (dict["birth_date"] as? String) ?? fallback.birthDateISO
         value.weeklyTrainingDays = (dict["weekly_training_days"] as? Int) ?? fallback.weeklyTrainingDays
         value.cheatFrequency = (dict["cheat_frequency"] as? Int) ?? fallback.cheatFrequency
         value.trainingExperience = (dict["training_experience"] as? String) ?? fallback.trainingExperience
@@ -128,6 +144,8 @@ struct ProfileSettings: Codable {
         value.dailyTipsEnabled = (dict["daily_tips_enabled"] as? Bool) ?? fallback.dailyTipsEnabled
         value.shakeToScanEnabled = (dict["shake_to_scan_enabled"] as? Bool) ?? fallback.shakeToScanEnabled
         value.shakeSensitivity = (dict["shake_sensitivity"] as? Double) ?? fallback.shakeSensitivity
+        value.themeAccent = (dict["theme_accent"] as? String) ?? fallback.themeAccent
+        value.themeAppearance = (dict["theme_appearance"] as? String) ?? fallback.themeAppearance
         return value
     }
 }

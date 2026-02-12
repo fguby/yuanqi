@@ -1,9 +1,11 @@
 import SwiftUI
 
 enum AppPalette {
-    static let green = Color(hex: 0x22C55E)
-    static let deepGreen = Color(hex: 0x16A34A)
-    static let primarySoft = Color(hex: 0xDFF7E7)
+    private static var accent: ThemeAccent { ThemeManager.shared.accent }
+
+    static var green: Color { accent.primary }
+    static var deepGreen: Color { accent.secondary }
+    static var primarySoft: Color { accent.soft }
     static let blue = Color(hex: 0x3B82F6)
     static let orange = Color(hex: 0xF59E0B)
     static let bg = Color(hex: 0xF5F7FB)
@@ -17,23 +19,72 @@ enum AppPalette {
     static let textTertiary = Color(hex: 0x94A3B8)
     static let danger = Color(hex: 0xEF4444)
 
-    static let pageGradient = LinearGradient(
-        colors: [Color(hex: 0xFFFFFF), Color(hex: 0xF3F8FF), Color(hex: 0xF6FFF7)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    static var pageGradient: LinearGradient {
+        LinearGradient(
+            colors: [accent.pageStart, accent.pageMiddle, accent.pageEnd],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 
-    static let heroGradient = LinearGradient(
-        colors: [Color(hex: 0xE8F2FF), Color(hex: 0xF4FBFF)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    static var heroGradient: LinearGradient {
+        LinearGradient(
+            colors: [accent.soft, accent.pageEnd],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
 
-    static let primaryHeroGradient = LinearGradient(
-        colors: [Color(hex: 0x22C55E), Color(hex: 0x16A34A)],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
+    static var primaryHeroGradient: LinearGradient {
+        LinearGradient(
+            colors: [accent.primary, accent.secondary],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    static func themedPageGradient(for scheme: ColorScheme) -> LinearGradient {
+        if scheme == .dark {
+            return LinearGradient(
+                colors: [
+                    Color(hex: 0x0D1420),
+                    Color(hex: 0x111D2C),
+                    Color(hex: 0x0B1624)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        return pageGradient
+    }
+
+    static func themedCardBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x141F2E) : Color.white
+    }
+
+    static func themedCardAltBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x1A273A) : Color(hex: 0xF7FAFF)
+    }
+
+    static func themedBorder(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.08) : Color(hex: 0xDDE7F5)
+    }
+
+    static func themedShadow(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.black.opacity(0.45) : Color(hex: 0x0F172A).opacity(0.12)
+    }
+
+    static func themedTextPrimary(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0xE7F0FF) : Color(hex: 0x1B2B44)
+    }
+
+    static func themedTextSecondary(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x93A6C1) : Color(hex: 0x667E9C)
+    }
+
+    static func themedTextTertiary(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x7E92AE) : Color(hex: 0x8AA0BA)
+    }
 }
 
 extension Color {
@@ -46,6 +97,7 @@ extension Color {
 }
 
 struct AppCard<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -56,12 +108,21 @@ struct AppCard<Content: View>: View {
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppPalette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(AppPalette.border, lineWidth: 1)
+            .background(
+                LinearGradient(
+                    colors: colorScheme == .dark
+                        ? [Color(hex: 0x182335), Color(hex: 0x111B2A)]
+                        : [Color.white, Color(hex: 0xF8FBFF)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
             )
-            .shadow(color: AppPalette.shadow.opacity(0.08), radius: 14, x: 0, y: 8)
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(AppPalette.themedBorder(for: colorScheme), lineWidth: 1)
+            )
+            .shadow(color: AppPalette.themedShadow(for: colorScheme), radius: 14, x: 0, y: 8)
     }
 }
 
@@ -83,14 +144,21 @@ struct AppPrimaryButtonStyle: ButtonStyle {
 }
 
 struct AppSecondaryButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(AppPalette.textPrimary)
+            .foregroundStyle(AppPalette.themedTextPrimary(for: colorScheme))
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity)
-            .background((configuration.isPressed ? AppPalette.cardAlt.opacity(0.8) : AppPalette.cardAlt), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppPalette.border, lineWidth: 1))
+            .background(
+                (configuration.isPressed
+                    ? AppPalette.themedCardAltBackground(for: colorScheme).opacity(0.8)
+                    : AppPalette.themedCardAltBackground(for: colorScheme)),
+                in: RoundedRectangle(cornerRadius: 12)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppPalette.themedBorder(for: colorScheme), lineWidth: 1))
     }
 }
 

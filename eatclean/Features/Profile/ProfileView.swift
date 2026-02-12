@@ -144,9 +144,9 @@ struct ProfileView: View {
         colorScheme == .dark ? Color(hex: 0xB4C2D8) : Color(hex: 0x667085)
     }
 
-    private var accent: Color { Color(hex: 0x37A9FF) }
-    private var accentDeep: Color { Color(hex: 0x1F7FEF) }
-    private var accentSoft: Color { colorScheme == .dark ? Color(hex: 0x1F3B59) : Color(hex: 0xE4F0FB) }
+    private var accent: Color { AppPalette.green }
+    private var accentDeep: Color { AppPalette.deepGreen }
+    private var accentSoft: Color { colorScheme == .dark ? Color(hex: 0x1F3B59) : AppPalette.primarySoft }
 
     private var loginCard: some View {
         card {

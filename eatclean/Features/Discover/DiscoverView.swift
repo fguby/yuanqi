@@ -56,8 +56,8 @@ struct DiscoverView: View {
     private var cardSubtle: Color { isDark ? Color(hex: 0x1E314A) : Color(hex: 0xF2F6FC) }
     private var textPrimary: Color { isDark ? Color(hex: 0xEAF1FB) : Color(hex: 0x14233A) }
     private var textSecondary: Color { isDark ? Color(hex: 0x9EB0C8) : Color(hex: 0x667890) }
-    private var accent: Color { Color(hex: 0x2F9BFF) }
-    private var accentDeep: Color { Color(hex: 0x1D7EEB) }
+    private var accent: Color { AppPalette.green }
+    private var accentDeep: Color { AppPalette.deepGreen }
 
     private var filteredMeals: [DiscoverMeal] {
         appState.discoverPlanMeals.filter { normalizedMealType($0.mealType) == mealFocus }

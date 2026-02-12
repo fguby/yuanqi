@@ -99,15 +99,15 @@ private struct AuthGatewayView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(mode == .login ? Color(hex: 0x0F6FDA) : Color(hex: 0x70819A))
-                .background(mode == .login ? Color(hex: 0xE6F2FF) : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .foregroundStyle(mode == .login ? AppPalette.deepGreen : Color(hex: 0x70819A))
+                .background(mode == .login ? AppPalette.primarySoft : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             Button("注册账号") { mode = .register }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(mode == .register ? Color(hex: 0x0F6FDA) : Color(hex: 0x70819A))
-                .background(mode == .register ? Color(hex: 0xE6F2FF) : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .foregroundStyle(mode == .register ? AppPalette.deepGreen : Color(hex: 0x70819A))
+                .background(mode == .register ? AppPalette.primarySoft : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .padding(4)
         .background((colorScheme == .dark ? Color.white.opacity(0.06) : Color(hex: 0xF3F6FB)), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -160,7 +160,7 @@ private struct AuthGatewayView: View {
             .frame(height: 52)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: 0x35B3FF), Color(hex: 0x1F7FEF)],
+                    colors: [AppPalette.green, AppPalette.deepGreen],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ),
